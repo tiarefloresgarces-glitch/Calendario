@@ -1,0 +1,293 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Libreta/Calendario Digital 2026</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #e8f5e9;
+            color: #1b5e20;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            display: flex;
+            max-width: 1200px;
+            gap: 20px;
+        }
+        .calendar {
+            background-color: #c8e6c9;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            width: 400px;
+        }
+        .calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .calendar-header button {
+            background-color: #4caf50;
+            border: none;
+            color: white;
+            padding: 10px;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        .calendar-header button:hover {
+            background-color: #388e3c;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            text-align: center;
+        }
+        .calendar-grid div {
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .day-name {
+            font-weight: bold;
+            background-color: #81c784;
+            color: white;
+        }
+        .day {
+            background-color: #ffffff;
+            cursor: pointer;
+        }
+        .day:hover {
+            background-color: #a5d6a7;
+        }
+        .selected {
+            background-color: #4caf50;
+            color: white;
+        }
+        .notes {
+            background-color: #c8e6c9;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            width: 400px;
+        }
+        .notes h2 {
+            margin-top: 0;
+        }
+        .notes input, .notes textarea {
+            width: 100%;
+            margin-bottom: 10px;
+            padding: 10px;
+            border: 1px solid #81c784;
+            border-radius: 5px;
+            background-color: #ffffff;
+        }
+        .notes button {
+            background-color: #4caf50;
+            border: none;
+            color: white;
+            padding: 10px;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        .notes button:hover {
+            background-color: #388e3c;
+        }
+        .note-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .note-item {
+            background-color: #ffffff;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border-left: 5px solid #4caf50;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="calendar">
+            <div class="calendar-header">
+                <button onclick="prevMonth()">◄</button>
+                <h2 id="month-year">Enero 2026</h2>
+                <button onclick="nextMonth()">►</button>
+            </div>
+            <div class="calendar-grid" id="calendar">
+                <!-- Días de la semana -->
+                <div class="day-name">Dom</div>
+                <div class="day-name">Lun</div>
+                <div class="day-name">Mar</div>
+                <div class="day-name">Mié</div>
+                <div class="day-name">Jue</div>
+                <div class="day-name">Vie</div>
+                <div class="day-name">Sáb</div>
+            </div>
+        </div>
+        <div class="notes">
+            <h2>Notas</h2>
+            <input type="text" id="note-date" readonly placeholder="Selecciona una fecha">
+            <textarea id="note-text" placeholder="Escribe tu nota aquí..."></textarea>
+            <button onclick="addNote()">Agregar Nota</button>
+            <div class="note-list" id="note-list"></div>
+        </div>
+    </div>
+    <script>
+        let currentMonth = 0; // Enero 2026
+        let currentYear = 2026;
+        let selectedDate = null;
+
+        const months = [
+            "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+            "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+        ];
+
+        // Generar calendario
+        function generateCalendar(month, year) {
+            const calendar = document.getElementById('calendar');
+            // Limpiar días anteriores
+            while (calendar.children.length > 7) {
+                calendar.removeChild(calendar.lastChild);
+            }
+
+            // Primer día del mes
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            // Actualizar título
+            document.getElementById('month-year').textContent = `${months[month]} ${year}`;
+
+            // Añadir espacios vacíos para el primer día
+            for (let i = 0; i < firstDay; i++) {
+                const emptyDay = document.createElement('div');
+                calendar.appendChild(emptyDay);
+            }
+
+            // Añadir días del mes
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dayElement = document.createElement('div');
+                dayElement.classList.add('day');
+                dayElement.textContent = day;
+                dayElement.onclick = () => selectDate(day, month, year);
+                calendar.appendChild(dayElement);
+            }
+        }
+
+        // Seleccionar fecha
+        function selectDate(day, month, year) {
+            selectedDate = new Date(year, month, day);
+            document.getElementById('note-date').value = `${day} de ${months[month]} ${year}`;
+            document.querySelectorAll('.day').forEach(dayEl => dayEl.classList.remove('selected'));
+            event.target.classList.add('selected');
+            loadNotes();
+        }
+
+        // Cambiar al mes anterior
+        function prevMonth() {
+            currentMonth--;
+            if (currentMonth < 0) {
+                currentMonth = 11;
+                currentYear--;
+            }
+            generateCalendar(currentMonth, currentYear);
+            loadNotes();
+        }
+
+        // Cambiar al mes siguiente
+        function nextMonth() {
+            currentMonth++;
+            if (currentMonth > 11) {
+                currentMonth = 0;
+                currentYear++;
+            }
+            generateCalendar(currentMonth, currentYear);
+            loadNotes();
+        }
+
+        // Almacenar notas
+        let notes = JSON.parse(localStorage.getItem('notes')) || {};
+
+        // Agregar nota
+        function addNote() {
+            if (!selectedDate) {
+                alert('Por favor, selecciona una fecha primero.');
+                return;
+            }
+            const noteText = document.getElementById('note-text').value;
+            if (!noteText) return;
+
+            const dateKey = selectedDate.toISOString().split('T')[0];
+            if (!notes[dateKey]) notes[dateKey] = [];
+            notes[dateKey].push(noteText);
+            localStorage.setItem('notes', JSON.stringify(notes));
+            document.getElementById('note-text').value = '';
+            loadNotes();
+        }
+
+        // Cargar notas
+        function loadNotes() {
+            const noteList = document.getElementById('note-list');
+            noteList.innerHTML = '';
+            if (selectedDate) {
+                const dateKey = selectedDate.toISOString().split('T')[0];
+                if (notes[dateKey]) {
+                    notes[dateKey].forEach(note => {
+                        const noteItem = document.createElement('div');
+                        noteItem.classList.add('note-item');
+                        noteItem.textContent = note;
+                        noteList.appendChild(noteItem);
+                    });
+                }
+            }
+        }
+
+        // Inicializar calendario
+        generateCalendar(currentMonth, currentYear);
+    </script>
+</body>
+</html>
